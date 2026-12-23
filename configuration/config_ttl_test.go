@@ -62,6 +62,16 @@ func TestParseConfigTTL(t *testing.T) {
 			want: nil,
 		},
 		{
+			name: "null with surrounding whitespace",
+			raw:  ` null `,
+			want: nil,
+		},
+		{
+			name:    "duration string null is not JSON null",
+			raw:     `"null"`,
+			wantErr: "invalid duration",
+		},
+		{
 			name: "zero duration string explicit zero",
 			raw:  `"0s"`,
 			want: durationPtr(0),

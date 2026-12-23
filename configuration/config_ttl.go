@@ -34,9 +34,11 @@ const configTTLField = "ConfigTTL"
 //
 // JSON null and omitted fields are treated as unset and return nil.
 func ParseConfigTTL(raw json.RawMessage) (*time.Duration, error) {
-	if len(raw) == 0 || string(raw) == "null" {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
 		return nil, nil
 	}
+	raw = json.RawMessage(trimmed)
 
 	var asString string
 	if err := json.Unmarshal(raw, &asString); err == nil {
