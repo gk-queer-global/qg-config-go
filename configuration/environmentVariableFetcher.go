@@ -16,6 +16,7 @@ limitations under the License.
 package configuration
 
 import (
+	"fmt"
 	"os"
 )
 
@@ -24,6 +25,11 @@ type EnvVarFetcher struct {
 }
 
 func NewEnvVarFetcher(init *InitParams) (*EnvVarFetcher, error) {
+
+	if init.Aliases == nil {
+		return nil, fmt.Errorf(
+			"Aliases must be provided for envvar config type")
+	}
 
 	fetcher := EnvVarFetcher{}
 	fetcher.init = init
