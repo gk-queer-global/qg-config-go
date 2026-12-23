@@ -62,14 +62,24 @@ func TestParseConfigTTL(t *testing.T) {
 			want: nil,
 		},
 		{
-			name: "zero duration string unset",
+			name: "zero duration string explicit zero",
 			raw:  `"0s"`,
-			want: nil,
+			want: durationPtr(0),
 		},
 		{
-			name: "zero nanoseconds unset",
+			name: "zero nanoseconds explicit zero",
 			raw:  `0`,
-			want: nil,
+			want: durationPtr(0),
+		},
+		{
+			name: "large whole decimal nanoseconds without float64 loss",
+			raw:  `9007199254740993.0`,
+			want: durationPtr(time.Duration(9007199254740993)),
+		},
+		{
+			name:    "fractional nanoseconds rejected",
+			raw:     `1.00000000000000001`,
+			wantErr: "whole number of nanoseconds",
 		},
 		{
 			name:    "empty string",
@@ -82,19 +92,19 @@ func TestParseConfigTTL(t *testing.T) {
 			wantErr: "invalid duration",
 		},
 		{
-			name:    "negative duration string",
-			raw:     `"-5s"`,
-			wantErr: "must not be negative",
+			name: "negative duration string",
+			raw:  `"-5s"`,
+			want: durationPtr(-5 * time.Second),
 		},
 		{
-			name:    "negative nanoseconds",
-			raw:     `-1000000000`,
-			wantErr: "must not be negative",
+			name: "negative nanoseconds",
+			raw:  `-1000000000`,
+			want: durationPtr(-1 * time.Second),
 		},
 		{
 			name:    "invalid json type",
 			raw:     `{"bad":"object"}`,
-			wantErr: "invalid value",
+			wantErr: "invalid value type",
 		},
 		{
 			name:    "overflow nanoseconds",
@@ -112,11 +122,17 @@ func TestParseConfigTTL(t *testing.T) {
 				if err == nil {
 					t.Fatal("expected error, got nil")
 				}
-				if !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("error %q should contain %q", err.Error(), tt.wantErr)
+				errMsg := err.Error()
+				if !strings.Contains(errMsg, tt.wantErr) {
+					t.Fatalf("error %q should contain %q", errMsg, tt.wantErr)
 				}
-				if !strings.Contains(err.Error(), configTTLField) {
-					t.Fatalf("error %q should name %q", err.Error(), configTTLField)
+				if !strings.Contains(errMsg, configTTLField) {
+					t.Fatalf("error %q should name %q", errMsg, configTTLField)
+				}
+				if tt.name == "invalid json type" {
+					if strings.Contains(errMsg, "bad") || strings.Contains(errMsg, "object") {
+						t.Fatalf("error must not echo raw value: %q", errMsg)
+					}
 				}
 				return
 			}
@@ -177,17 +193,21 @@ func TestNewInitParamsConfigTTL(t *testing.T) {
 		}
 	})
 
-	t.Run("negative ConfigTTL returns error", func(t *testing.T) {
+	t.Run("negative ConfigTTL duration string accepted", func(t *testing.T) {
 		t.Parallel()
 		initPath := "unittest-init-config-ttl-negative.json"
-		_, err := NewInitParams(&initPath)
-		if err == nil {
-			t.Fatal("expected error, got nil")
+		initObj, err := NewInitParams(&initPath)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if !strings.Contains(err.Error(), configTTLField) {
-			t.Fatalf("error should mention %s: %v", configTTLField, err)
+		if initObj.ConfigTTL == nil || *initObj.ConfigTTL != -5*time.Second {
+			t.Fatalf("ConfigTTL = %v, want -5s", initObj.ConfigTTL)
 		}
 	})
+}
+
+func durationPtr(d time.Duration) *time.Duration {
+	return &d
 }
 
 func TestConfigFileWithConfigTTL(t *testing.T) {

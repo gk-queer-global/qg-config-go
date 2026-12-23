@@ -26,17 +26,17 @@ type EnvVarFetcher struct {
 
 func NewEnvVarFetcher(init *InitParams) (*EnvVarFetcher, error) {
 
+	if init.Aliases == nil {
+		return nil, fmt.Errorf(
+			"Aliases must be provided for envvar config type")
+	}
+
 	fetcher := EnvVarFetcher{}
 	fetcher.init = init
 	return &fetcher, nil
 }
 
 func (fetcher *EnvVarFetcher) FetchConfig() (*Config, error) {
-
-	if fetcher.init.Aliases == nil {
-		return nil, fmt.Errorf(
-			"Aliases must be provided for envvar config type")
-	}
 
 	var cfgValues = make(Config)
 

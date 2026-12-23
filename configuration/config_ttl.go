@@ -18,6 +18,7 @@ package configuration
 import (
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"strings"
 	"time"
 )
@@ -31,7 +32,7 @@ const configTTLField = "ConfigTTL"
 //   - JSON numbers interpreted as nanoseconds, matching encoding/json behavior
 //     for time.Duration (for example 10000000000 is ten seconds).
 //
-// Zero duration is treated as unset and returns nil. Negative values are rejected.
+// JSON null and omitted fields are treated as unset and return nil.
 func ParseConfigTTL(raw json.RawMessage) (*time.Duration, error) {
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil, nil
@@ -48,7 +49,8 @@ func ParseConfigTTL(raw json.RawMessage) (*time.Duration, error) {
 	}
 
 	return nil, fmt.Errorf(
-		"%s: invalid value %s", configTTLField, string(raw))
+		"%s: invalid value type (expected duration string or nanoseconds number)",
+		configTTLField)
 }
 
 func parseConfigTTLString(value string) (*time.Duration, error) {
@@ -62,45 +64,40 @@ func parseConfigTTLString(value string) (*time.Duration, error) {
 		return nil, fmt.Errorf(
 			"%s: invalid duration %q: %w", configTTLField, value, err)
 	}
-	return finalizeConfigTTL(value, d)
+	return ptrDuration(d), nil
 }
 
 func parseConfigTTLNumber(value json.Number) (*time.Duration, error) {
-	var ns int64
-	if strings.ContainsAny(value.String(), ".eE") {
-		f, err := value.Float64()
-		if err != nil {
-			return nil, fmt.Errorf(
-				"%s: invalid numeric value %q: %w", configTTLField, value.String(), err)
-		}
-		if f != float64(int64(f)) {
-			return nil, fmt.Errorf(
-				"%s: numeric value must be a whole number of nanoseconds, got %q",
-				configTTLField, value.String())
-		}
-		ns = int64(f)
-	} else {
-		var err error
-		ns, err = value.Int64()
-		if err != nil {
-			return nil, fmt.Errorf(
-				"%s: numeric value overflows int64 nanoseconds %q: %w",
-				configTTLField, value.String(), err)
-		}
+	ns, err := nanosecondsFromJSONNumber(value)
+	if err != nil {
+		return nil, err
 	}
-
-	return finalizeConfigTTL(value.String(), time.Duration(ns))
+	d := time.Duration(ns)
+	return ptrDuration(d), nil
 }
 
-func finalizeConfigTTL(display string, d time.Duration) (*time.Duration, error) {
-	if d < 0 {
-		return nil, fmt.Errorf(
-			"%s: duration must not be negative, got %q", configTTLField, display)
+func nanosecondsFromJSONNumber(value json.Number) (int64, error) {
+	rat := new(big.Rat)
+	if _, ok := rat.SetString(value.String()); !ok {
+		return 0, fmt.Errorf(
+			"%s: invalid numeric value %q", configTTLField, value.String())
 	}
-	if d == 0 {
-		return nil, nil
+	if rat.Denom().Cmp(big.NewInt(1)) != 0 {
+		return 0, fmt.Errorf(
+			"%s: numeric value must be a whole number of nanoseconds, got %q",
+			configTTLField, value.String())
 	}
-	return &d, nil
+	if !rat.Num().IsInt64() {
+		return 0, fmt.Errorf(
+			"%s: numeric value overflows int64 nanoseconds %q",
+			configTTLField, value.String())
+	}
+	return rat.Num().Int64(), nil
+}
+
+func ptrDuration(d time.Duration) *time.Duration {
+	out := d
+	return &out
 }
 
 type initParamsJSON struct {

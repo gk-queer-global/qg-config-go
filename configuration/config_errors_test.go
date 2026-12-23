@@ -86,6 +86,45 @@ func TestConfigErrorHandling(t *testing.T) {
 			initPath: "unittest-init-envvar-no-aliases.json",
 			wantSubstr: []string{
 				"Aliases",
+				"environment variable",
+			},
+			run: func(t *testing.T, initPath string) error {
+				t.Helper()
+				initObj, err := NewInitParams(&initPath)
+				if err != nil {
+					return err
+				}
+				_, err = NewConfigFetcher(initObj)
+				return err
+			},
+		},
+		{
+			name:     "top-level JSON null config with aliases",
+			initPath: "unittest-init-null-config-aliases.json",
+			wantSubstr: []string{
+				"unittest-config-null.json",
+				"null",
+			},
+			run: func(t *testing.T, initPath string) error {
+				t.Helper()
+				initObj, err := NewInitParams(&initPath)
+				if err != nil {
+					return err
+				}
+				fetcher, err := NewConfigFetcher(initObj)
+				if err != nil {
+					return err
+				}
+				_, err = fetcher.FetchConfig()
+				return err
+			},
+		},
+		{
+			name:     "top-level JSON null config without aliases",
+			initPath: "unittest-init-null-config-no-aliases.json",
+			wantSubstr: []string{
+				"unittest-config-null.json",
+				"null",
 			},
 			run: func(t *testing.T, initPath string) error {
 				t.Helper()
@@ -127,15 +166,15 @@ func TestNewConfigFetcherEnvVarErrorMessage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fetcher, err := NewConfigFetcher(initObj)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = fetcher.FetchConfig()
+	_, err = NewConfigFetcher(initObj)
 	if err == nil {
-		t.Fatal("expected error")
+		t.Fatal("expected error from NewConfigFetcher")
 	}
-	if strings.Contains(err.Error(), "local JSON") {
+	errMsg := err.Error()
+	if strings.Contains(errMsg, "local JSON") {
 		t.Fatalf("envvar path should not mention local JSON: %v", err)
+	}
+	if !strings.Contains(errMsg, "environment variable") {
+		t.Fatalf("error should mention environment variable fetcher: %v", err)
 	}
 }

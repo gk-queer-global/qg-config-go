@@ -77,6 +77,11 @@ func (fetcher *LocalJSONFetcher) FetchConfig() (*Config, error) {
 		return nil, fmt.Errorf(
 			"unable to parse config file %s: %w", fetcher.path, err)
 	}
+	if cfgValues == nil {
+		return nil, fmt.Errorf(
+			"config file %s: top-level JSON null is not a valid config object",
+			fetcher.path)
+	}
 
 	if fetcher.init.Aliases != nil {
 		for alias, variable := range *fetcher.init.Aliases {
